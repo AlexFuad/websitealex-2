@@ -1,72 +1,64 @@
-import mongoose from 'mongoose'
+import mysql from 'mysql2/promise'
 
-const MONGODB_URI = process.env.MONGODB_URI
-const MONGODB_DB = process.env.MONGODB_DB || 'websitealex_db'
+const MYSQL_HOST = process.env.MYSQL_HOST || 'localhost'
+const MYSQL_USER = process.env.MYSQL_USER || 'root'
+const MYSQL_PASSWORD = process.env.MYSQL_PASSWORD || ''
+const MYSQL_DATABASE = process.env.MYSQL_DATABASE || 'alex_portfolio'
+const MYSQL_PORT = process.env.MYSQL_PORT || 3306
 
 // Global is used here to maintain a cached connection across hot reloads in development
-let cached = global.mongoose
+let cached = global.mysql
 
 if (!cached) {
-  cached = global.mongoose = { conn: null, promise: null }
+  cached = global.mysql = { pool: null, promise: null }
 }
 
 async function connectDB() {
-  if (cached.conn) {
-    return cached.conn
+  if (cached.pool) {
+    return cached.pool
   }
 
   if (!cached.promise) {
-    // Check if MONGODB_URI is defined
-    if (!MONGODB_URI) {
-      throw new Error('Please define the MONGODB_URI environment variable inside .env.local')
-    }
-
     const opts = {
-      bufferCommands: false,
-      maxPoolSize: 10,
-      serverSelectionTimeoutMS: 5000,
-      socketTimeoutMS: 45000,
-      family: 4 // Use IPv4, skip trying IPv6
+      host: MYSQL_HOST,
+      user: MYSQL_USER,
+      password: MYSQL_PASSWORD,
+      database: MYSQL_DATABASE,
+      port: MYSQL_PORT,
+      waitForConnections: true,
+      connectionLimit: 10,
+      queueLimit: 0,
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 0
     }
 
-    cached.promise = mongoose.connect(MONGODB_URI, opts)
-      .then((mongoose) => {
-        console.log('Connected to MongoDB successfully')
-        return mongoose
+    cached.promise = mysql.createPool(opts)
+      .then((pool) => {
+        console.log('Connected to MySQL successfully')
+        return pool
       })
       .catch((error) => {
-        console.error('MongoDB connection error:', error)
+        console.error('MySQL connection error:', error)
         throw error
       })
   }
 
   try {
-    cached.conn = await cached.promise
+    cached.pool = await cached.promise
   } catch (e) {
     cached.promise = null
     throw e
   }
 
-  return cached.conn
+  return cached.pool
 }
-
-// Database connection event listeners
-mongoose.connection.on('connected', () => {
-  console.log('Mongoose connected to MongoDB')
-})
-
-mongoose.connection.on('error', (err) => {
-  console.error('Mongoose connection error:', err)
-})
-
-mongoose.connection.on('disconnected', () => {
-  console.log('Mongoose disconnected from MongoDB')
-})
 
 // Graceful shutdown
 process.on('SIGINT', async () => {
-  await mongoose.connection.close()
-  console.log('MongoDB connection closed through app termination')
+  if (cached.pool) {
+    await cached.pool.end()
+    console.log('MySQL connection closed through app termination')
+  }
   process.exit(0)
 })
 

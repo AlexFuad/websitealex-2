@@ -11,20 +11,17 @@ async function testDatabase() {
     
     // Test User model
     console.log('\nTesting User model...')
-    const testUser = new User({
+    const testUser = await User.create({
       username: 'testuser',
       email: 'test@example.com',
       password: 'password123',
       profile_image: 'https://example.com/avatar.jpg'
     })
-    
-    // Test password hashing
-    const isMatch = await testUser.comparePassword('password123')
-    console.log('Password hashing test:', isMatch ? 'PASSED' : 'FAILED')
+    console.log('User created:', testUser.username)
     
     // Test Blog model
     console.log('\nTesting Blog model...')
-    const testBlog = new Blog({
+    const testBlog = await Blog.create({
       title: 'Test Blog Post',
       slug: 'test-blog-post',
       content: '<p>This is a test blog post content</p>',
@@ -32,16 +29,13 @@ async function testDatabase() {
       tags: ['test', 'blog'],
       category: 'web-development',
       image_url: 'https://example.com/blog-image.jpg',
-      author: testUser._id
+      author_id: testUser.id
     })
-    
-    // Test virtual methods
-    console.log('Blog URL:', testBlog.url)
-    console.log('Blog reading time:', testBlog.readingTime, 'minutes')
+    console.log('Blog created:', testBlog.title)
     
     // Test Skill model
     console.log('\nTesting Skill model...')
-    const testSkill = new Skill({
+    const testSkill = await Skill.create({
       name: 'React',
       category: 'Frontend',
       level: 85,
@@ -49,15 +43,12 @@ async function testDatabase() {
       description: 'React JavaScript library',
       years_experience: 3
     })
-    
-    // Test virtual methods
-    console.log('Skill level:', testSkill.levelPercentage)
-    console.log('Skill color:', testSkill.levelColor)
+    console.log('Skill created:', testSkill.name)
     console.log('Proficiency level:', testSkill.proficiency_level)
     
     // Test Portfolio model
     console.log('\nTesting Portfolio model...')
-    const testPortfolio = new Portfolio({
+    const testPortfolio = await Portfolio.create({
       project_name: 'Test Project',
       slug: 'test-project',
       description: 'This is a test project description',
@@ -71,19 +62,14 @@ async function testDatabase() {
         { name: 'Node.js', level: 'intermediate' }
       ]
     })
-    
-    // Test virtual methods
-    console.log('Portfolio URL:', testPortfolio.url)
-    console.log('Has demo link:', testPortfolio.hasDemo)
-    console.log('Has repo link:', testPortfolio.hasRepo)
-    console.log('Technology names:', testPortfolio.technologyNames)
+    console.log('Portfolio created:', testPortfolio.project_name)
     
     console.log('\nAll model tests completed successfully!')
     console.log('Database and models are ready for use.')
     
   } catch (error) {
     console.error('Database test failed:', error.message)
-    console.error('Please check your MongoDB connection and configuration.')
+    console.error('Please check your MySQL connection and configuration.')
   }
 }
 

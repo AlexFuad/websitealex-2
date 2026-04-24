@@ -1,144 +1,173 @@
-import mongoose from 'mongoose'
 import bcrypt from 'bcryptjs'
+import connectDB from '@/lib/db'
 
-const userSchema = new mongoose.Schema({
-  username: {
-    type: String,
-    required: [true, 'Username is required'],
-    unique: true,
-    trim: true,
-    minlength: [3, 'Username must be at least 3 characters long'],
-    maxlength: [30, 'Username cannot exceed 30 characters'],
-    match: [/^[a-zA-Z0-9_]+$/, 'Username can only contain letters, numbers, and underscores']
-  },
-  password: {
-    type: String,
-    required: [true, 'Password is required'],
-    minlength: [6, 'Password must be at least 6 characters long'],
-    select: false // Don't include password in queries by default
-  },
-  email: {
-    type: String,
-    required: [true, 'Email is required'],
-    unique: true,
-    trim: true,
-    lowercase: true,
-    match: [/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/, 'Please enter a valid email']
-  },
-  profile_image: {
-    type: String,
-    default: null,
-    validate: {
-      validator: function(v) {
-        return !v || /^https?:\/\/.+\.(jpg|jpeg|png|gif|webp)$/i.test(v)
-      },
-      message: 'Profile image must be a valid URL ending with jpg, jpeg, png, gif, or webp'
-    }
-  },
-  role: {
-    type: String,
-    enum: ['user', 'admin'],
-    default: 'user'
-  },
-  is_active: {
-    type: Boolean,
-    default: true
-  },
-  last_login: {
-    type: Date,
-    default: null
-  },
-  created_at: {
-    type: Date,
-    default: Date.now
-  },
-  updated_at: {
-    type: Date,
-    default: Date.now
+class User {
+  static async createTable() {
+    const pool = await connectDB()
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        username VARCHAR(30) NOT NULL UNIQUE,
+        password VARCHAR(255) NOT NULL,
+        email VARCHAR(255) NOT NULL UNIQUE,
+        profile_image VARCHAR(500) DEFAULT NULL,
+        role ENUM('user', 'admin') DEFAULT 'user',
+        is_active BOOLEAN DEFAULT TRUE,
+        last_login DATETIME DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_email (email),
+        INDEX idx_username (username),
+        INDEX idx_created_at (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `)
   }
-}, {
-  timestamps: true,
-  toJSON: {
-    transform: function(doc, ret) {
-      delete ret.password
-      return ret
-    }
-  }
-})
 
-// Index for faster queries
-userSchema.index({ email: 1 })
-userSchema.index({ username: 1 })
-userSchema.index({ created_at: -1 })
-
-// Pre-save middleware to hash password
-userSchema.pre('save', async function(next) {
-  // Only hash the password if it has been modified (or is new)
-  if (!this.isModified('password')) return next()
-  
-  try {
-    // Hash password with cost of 12
+  static async create(userData) {
+    const pool = await connectDB()
+    const { username, password, email, profile_image = null, role = 'user' } = userData
+    
+    // Hash password
     const salt = await bcrypt.genSalt(12)
-    this.password = await bcrypt.hash(this.password, salt)
-    next()
-  } catch (error) {
-    next(error)
+    const hashedPassword = await bcrypt.hash(password, salt)
+    
+    const [result] = await pool.query(
+      `INSERT INTO users (username, password, email, profile_image, role) VALUES (?, ?, ?, ?, ?)`,
+      [username, hashedPassword, email.toLowerCase(), profile_image, role]
+    )
+    
+    return this.findById(result.insertId)
   }
-})
 
-// Pre-update middleware to update updated_at field
-userSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate'], function(next) {
-  this.set({ updated_at: new Date() })
-  next()
-})
+  static async findById(id) {
+    const pool = await connectDB()
+    const [rows] = await pool.query(
+      'SELECT id, username, email, profile_image, role, is_active, last_login, created_at, updated_at FROM users WHERE id = ?',
+      [id]
+    )
+    return rows[0] || null
+  }
 
-// Instance method to check password
-userSchema.methods.comparePassword = async function(candidatePassword) {
-  try {
-    return await bcrypt.compare(candidatePassword, this.password)
-  } catch (error) {
-    throw new Error('Password comparison failed')
+  static async findByEmail(email) {
+    const pool = await connectDB()
+    const [rows] = await pool.query(
+      'SELECT * FROM users WHERE email = ?',
+      [email.toLowerCase()]
+    )
+    return rows[0] || null
+  }
+
+  static async findByUsername(username) {
+    const pool = await connectDB()
+    const [rows] = await pool.query(
+      'SELECT * FROM users WHERE username = ?',
+      [username]
+    )
+    return rows[0] || null
+  }
+
+  static async findByEmailOrUsername(identifier) {
+    const pool = await connectDB()
+    const [rows] = await pool.query(
+      'SELECT * FROM users WHERE email = ? OR username = ?',
+      [identifier.toLowerCase(), identifier]
+    )
+    return rows[0] || null
+  }
+
+  static async findByCredentials(email, password) {
+    const user = await this.findByEmail(email)
+    if (!user) return null
+    
+    const isMatch = await bcrypt.compare(password, user.password)
+    if (!isMatch) return null
+    
+    // Remove password from returned user
+    const { password: _, ...userWithoutPassword } = user
+    return userWithoutPassword
+  }
+
+  static async comparePassword(email, password) {
+    const user = await this.findByEmail(email)
+    if (!user) return false
+    
+    return await bcrypt.compare(password, user.password)
+  }
+
+  static async updateLastLogin(id) {
+    const pool = await connectDB()
+    await pool.query(
+      'UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = ?',
+      [id]
+    )
+  }
+
+  static async update(id, updateData) {
+    const pool = await connectDB()
+    const { password, ...data } = updateData
+    
+    let query = 'UPDATE users SET '
+    const values = []
+    const updates = []
+    
+    for (const [key, value] of Object.entries(data)) {
+      updates.push(`${key} = ?`)
+      values.push(value)
+    }
+    
+    if (password) {
+      const salt = await bcrypt.genSalt(12)
+      const hashedPassword = await bcrypt.hash(password, salt)
+      updates.push('password = ?')
+      values.push(hashedPassword)
+    }
+    
+    query += updates.join(', ') + ' WHERE id = ?'
+    values.push(id)
+    
+    await pool.query(query, values)
+    return this.findById(id)
+  }
+
+  static async delete(id) {
+    const pool = await connectDB()
+    await pool.query('DELETE FROM users WHERE id = ?', [id])
+  }
+
+  static async findAll(options = {}) {
+    const pool = await connectDB()
+    const { limit = 10, offset = 0, role } = options
+    
+    let query = 'SELECT id, username, email, profile_image, role, is_active, last_login, created_at, updated_at FROM users'
+    const values = []
+    
+    if (role) {
+      query += ' WHERE role = ?'
+      values.push(role)
+    }
+    
+    query += ' ORDER BY created_at DESC LIMIT ? OFFSET ?'
+    values.push(limit, offset)
+    
+    const [rows] = await pool.query(query, values)
+    return rows
+  }
+
+  static async count(options = {}) {
+    const pool = await connectDB()
+    const { role } = options
+    
+    let query = 'SELECT COUNT(*) as count FROM users'
+    const values = []
+    
+    if (role) {
+      query += ' WHERE role = ?'
+      values.push(role)
+    }
+    
+    const [rows] = await pool.query(query, values)
+    return rows[0].count
   }
 }
-
-// Instance method to update last login
-userSchema.methods.updateLastLogin = function() {
-  this.last_login = new Date()
-  return this.save()
-}
-
-// Static method to find user by email or username
-userSchema.statics.findByEmailOrUsername = function(identifier) {
-  return this.findOne({
-    $or: [
-      { email: identifier.toLowerCase() },
-      { username: identifier }
-    ]
-  }).select('+password')
-}
-
-// Static method to create admin user
-userSchema.statics.createAdmin = function(userData) {
-  return this.create({
-    ...userData,
-    role: 'admin'
-  })
-}
-
-// Virtual for user's full profile URL
-userSchema.virtual('profileUrl').get(function() {
-  return `/users/${this.username}`
-})
-
-// Virtual for formatted creation date
-userSchema.virtual('formattedCreatedAt').get(function() {
-  return this.created_at.toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  })
-})
-
-const User = mongoose.models.User || mongoose.model('User', userSchema)
 
 export default User

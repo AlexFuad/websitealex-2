@@ -1,251 +1,245 @@
-import mongoose from 'mongoose'
+import connectDB from '@/lib/db'
 
-const skillSchema = new mongoose.Schema({
-  name: {
-    type: String,
-    required: [true, 'Skill name is required'],
-    trim: true,
-    maxlength: [100, 'Skill name cannot exceed 100 characters']
-  },
-  category: {
-    type: String,
-    required: [true, 'Skill category is required'],
-    enum: [
-      'Frontend',
-      'Backend', 
-      'Database',
-      'DevOps',
-      'Mobile',
-      'Design',
-      'Tools',
-      'Other'
-    ],
-    default: 'Other'
-  },
-  level: {
-    type: Number,
-    required: [true, 'Skill level is required'],
-    min: [0, 'Skill level must be at least 0'],
-    max: [100, 'Skill level cannot exceed 100'],
-    validate: {
-      validator: Number.isInteger,
-      message: 'Skill level must be an integer'
+class Skill {
+  static async createTable() {
+    const pool = await connectDB()
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS skills (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(100) NOT NULL,
+        category ENUM('Frontend', 'Backend', 'Database', 'DevOps', 'Mobile', 'Design', 'Tools', 'Other') DEFAULT 'Other',
+        level INT NOT NULL,
+        icon_name VARCHAR(50) NOT NULL,
+        description VARCHAR(500) DEFAULT NULL,
+        years_experience INT DEFAULT NULL,
+        proficiency_level ENUM('Beginner', 'Intermediate', 'Advanced', 'Expert') DEFAULT 'Beginner',
+        is_active BOOLEAN DEFAULT TRUE,
+        is_featured BOOLEAN DEFAULT FALSE,
+        order_index INT DEFAULT 0,
+        tags JSON DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_name (name),
+        INDEX idx_category_level (category, level),
+        INDEX idx_active_order (is_active, order_index),
+        INDEX idx_featured_level (is_featured, level),
+        INDEX idx_tags (tags(255))
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `)
+  }
+
+  static async create(skillData) {
+    const pool = await connectDB()
+    const {
+      name,
+      category = 'Other',
+      level,
+      icon_name,
+      description = null,
+      years_experience = null,
+      is_active = true,
+      is_featured = false,
+      order_index = 0,
+      tags = []
+    } = skillData
+
+    // Auto-calculate proficiency level based on level
+    let proficiency_level = 'Beginner'
+    if (level >= 80) proficiency_level = 'Expert'
+    else if (level >= 60) proficiency_level = 'Advanced'
+    else if (level >= 40) proficiency_level = 'Intermediate'
+
+    const [result] = await pool.query(
+      `INSERT INTO skills (name, category, level, icon_name, description, years_experience, proficiency_level, is_active, is_featured, order_index, tags) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [name, category, level, icon_name, description, years_experience, proficiency_level, is_active, is_featured, order_index, JSON.stringify(tags)]
+    )
+
+    return this.findById(result.insertId)
+  }
+
+  static async findById(id) {
+    const pool = await connectDB()
+    const [rows] = await pool.query(
+      'SELECT * FROM skills WHERE id = ?',
+      [id]
+    )
+    const skill = rows[0] || null
+    if (skill) {
+      skill.tags = JSON.parse(skill.tags || '[]')
     }
-  },
-  icon_name: {
-    type: String,
-    required: [true, 'Icon name is required'],
-    trim: true,
-    maxlength: [50, 'Icon name cannot exceed 50 characters'],
-    match: [/^[a-zA-Z0-9-_]+$/, 'Icon name can only contain letters, numbers, hyphens, and underscores']
-  },
-  description: {
-    type: String,
-    maxlength: [500, 'Description cannot exceed 500 characters']
-  },
-  years_experience: {
-    type: Number,
-    min: [0, 'Years of experience cannot be negative'],
-    max: [50, 'Years of experience cannot exceed 50'],
-    validate: {
-      validator: Number.isInteger,
-      message: 'Years of experience must be an integer'
+    return skill
+  }
+
+  static async findByCategory(category, options = {}) {
+    const pool = await connectDB()
+    const { isActive = true, sortBy = 'order_index', limit = 20 } = options
+
+    let orderBy = 'order_index ASC, level DESC'
+    if (sortBy === 'level') orderBy = 'level DESC'
+    else if (sortBy === 'name') orderBy = 'name ASC'
+
+    const [rows] = await pool.query(
+      `SELECT * FROM skills WHERE category = ? AND is_active = ? ORDER BY ${orderBy} LIMIT ?`,
+      [category, isActive, limit]
+    )
+    return rows.map(skill => ({
+      ...skill,
+      tags: JSON.parse(skill.tags || '[]')
+    }))
+  }
+
+  static async findFeatured(limit = 10) {
+    const pool = await connectDB()
+    const [rows] = await pool.query(
+      'SELECT * FROM skills WHERE is_featured = TRUE AND is_active = TRUE ORDER BY level DESC, order_index ASC LIMIT ?',
+      [limit]
+    )
+    return rows.map(skill => ({
+      ...skill,
+      tags: JSON.parse(skill.tags || '[]')
+    }))
+  }
+
+  static async findByProficiency(level, options = {}) {
+    const pool = await connectDB()
+    const { limit = 20 } = options
+
+    const [rows] = await pool.query(
+      'SELECT * FROM skills WHERE proficiency_level = ? AND is_active = TRUE ORDER BY level DESC, order_index ASC LIMIT ?',
+      [level, limit]
+    )
+    return rows.map(skill => ({
+      ...skill,
+      tags: JSON.parse(skill.tags || '[]')
+    }))
+  }
+
+  static async searchSkills(query, options = {}) {
+    const pool = await connectDB()
+    const { limit = 20, category } = options
+
+    let searchQuery = `
+      SELECT * FROM skills 
+      WHERE is_active = TRUE AND (name LIKE ? OR description LIKE ? OR JSON_CONTAINS(tags, ?))
+    `
+    const searchPattern = `%${query}%`
+    const values = [searchPattern, searchPattern, JSON.stringify(query)]
+
+    if (category) {
+      searchQuery += ' AND category = ?'
+      values.push(category)
     }
-  },
-  proficiency_level: {
-    type: String,
-    enum: ['Beginner', 'Intermediate', 'Advanced', 'Expert'],
-    default: function() {
-      if (this.level >= 80) return 'Expert'
-      if (this.level >= 60) return 'Advanced'
-      if (this.level >= 40) return 'Intermediate'
-      return 'Beginner'
+
+    searchQuery += ' ORDER BY level DESC, order_index ASC LIMIT ?'
+    values.push(limit)
+
+    const [rows] = await pool.query(searchQuery, values)
+    return rows.map(skill => ({
+      ...skill,
+      tags: JSON.parse(skill.tags || '[]')
+    }))
+  }
+
+  static async getStatistics() {
+    const pool = await connectDB()
+    const [rows] = await pool.query(
+      `SELECT category, COUNT(*) as count, 
+       AVG(level) as averageLevel, 
+       MAX(level) as maxLevel, 
+       MIN(level) as minLevel
+       FROM skills 
+       WHERE is_active = TRUE 
+       GROUP BY category 
+       ORDER BY count DESC`
+    )
+    return rows
+  }
+
+  static async update(id, updateData) {
+    const pool = await connectDB()
+    const { tags, level, ...data } = updateData
+
+    // Auto-calculate proficiency level if level is being updated
+    if (level !== undefined) {
+      let proficiency_level = 'Beginner'
+      if (level >= 80) proficiency_level = 'Expert'
+      else if (level >= 60) proficiency_level = 'Advanced'
+      else if (level >= 40) proficiency_level = 'Intermediate'
+      data.proficiency_level = proficiency_level
     }
-  },
-  is_active: {
-    type: Boolean,
-    default: true
-  },
-  is_featured: {
-    type: Boolean,
-    default: false
-  },
-  order_index: {
-    type: Number,
-    default: 0,
-    min: [0, 'Order index cannot be negative']
-  },
-  tags: [{
-    type: String,
-    trim: true,
-    lowercase: true,
-    maxlength: [30, 'Tag cannot exceed 30 characters']
-  }],
-  created_at: {
-    type: Date,
-    default: Date.now
-  },
-  updated_at: {
-    type: Date,
-    default: Date.now
+
+    let query = 'UPDATE skills SET '
+    const values = []
+    const updates = []
+
+    for (const [key, value] of Object.entries(data)) {
+      updates.push(`${key} = ?`)
+      values.push(value)
+    }
+
+    if (tags) {
+      updates.push('tags = ?')
+      values.push(JSON.stringify(tags))
+    }
+
+    query += updates.join(', ') + ' WHERE id = ?'
+    values.push(id)
+
+    await pool.query(query, values)
+    return this.findById(id)
   }
-}, {
-  timestamps: true,
-  toJSON: { virtuals: true },
-  toObject: { virtuals: true }
-})
 
-// Indexes for better performance
-skillSchema.index({ name: 1 })
-skillSchema.index({ category: 1, level: -1 })
-skillSchema.index({ is_active: 1, order_index: 1 })
-skillSchema.index({ is_featured: 1, level: -1 })
-skillSchema.index({ tags: 1 })
-
-// Pre-save middleware to auto-calculate proficiency level based on level
-skillSchema.pre('save', function(next) {
-  if (this.isModified('level')) {
-    if (this.level >= 80) this.proficiency_level = 'Expert'
-    else if (this.level >= 60) this.proficiency_level = 'Advanced'
-    else if (this.level >= 40) this.proficiency_level = 'Intermediate'
-    else this.proficiency_level = 'Beginner'
+  static async delete(id) {
+    const pool = await connectDB()
+    await pool.query('DELETE FROM skills WHERE id = ?', [id])
   }
-  next()
-})
 
-// Pre-update middleware to update updated_at field
-skillSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate'], function(next) {
-  this.set({ updated_at: new Date() })
-  next()
-})
-
-// Virtual for skill level as percentage with %
-skillSchema.virtual('levelPercentage').get(function() {
-  return `${this.level}%`
-})
-
-// Virtual for skill color based on level
-skillSchema.virtual('levelColor').get(function() {
-  if (this.level >= 80) return '#10b981' // green-500
-  if (this.level >= 60) return '#3b82f6' // blue-500
-  if (this.level >= 40) return '#f59e0b' // amber-500
-  return '#ef4444' // red-500
-})
-
-// Virtual for skill bar width (for UI progress bars)
-skillSchema.virtual('barWidth').get(function() {
-  return `${this.level}%`
-})
-
-// Virtual for formatted years of experience
-skillSchema.virtual('formattedExperience').get(function() {
-  if (!this.years_experience) return 'Not specified'
-  const years = this.years_experience
-  return years === 1 ? '1 year' : `${years} years`
-})
-
-// Static method to find skills by category
-skillSchema.statics.findByCategory = function(category, options = {}) {
-  const { isActive = true, sortBy = 'order_index' } = options
-  
-  let query = this.find({ category, is_active: isActive })
-  
-  switch (sortBy) {
-    case 'level':
-      query = query.sort({ level: -1 })
-      break
-    case 'name':
-      query = query.sort({ name: 1 })
-      break
-    default:
-      query = query.sort({ order_index: 1, level: -1 })
+  static async toggleFeatured(id) {
+    const pool = await connectDB()
+    await pool.query('UPDATE skills SET is_featured = NOT is_featured WHERE id = ?', [id])
+    return this.findById(id)
   }
-  
-  return query
-}
 
-// Static method to find featured skills
-skillSchema.statics.findFeatured = function(limit = 10) {
-  return this.find({ is_featured: true, is_active: true })
-    .sort({ level: -1, order_index: 1 })
-    .limit(limit)
-}
+  static async findAll(options = {}) {
+    const pool = await connectDB()
+    const { limit = 20, offset = 0, is_active = true } = options
 
-// Static method to get skills by proficiency level
-skillSchema.statics.findByProficiency = function(level, options = {}) {
-  const { limit = 20 } = options
-  return this.find({ proficiency_level: level, is_active: true })
-    .sort({ level: -1, order_index: 1 })
-    .limit(limit)
-}
-
-// Static method to search skills
-skillSchema.statics.searchSkills = function(query, options = {}) {
-  const { limit = 20, category } = options
-  
-  let searchQuery = {
-    is_active: true,
-    $or: [
-      { name: { $regex: query, $options: 'i' } },
-      { description: { $regex: query, $options: 'i' } },
-      { tags: { $in: [new RegExp(query, 'i')] } }
-    ]
+    const [rows] = await pool.query(
+      'SELECT * FROM skills WHERE is_active = ? ORDER BY order_index ASC, level DESC LIMIT ? OFFSET ?',
+      [is_active, limit, offset]
+    )
+    return rows.map(skill => ({
+      ...skill,
+      tags: JSON.parse(skill.tags || '[]')
+    }))
   }
-  
-  if (category) {
-    searchQuery.category = category
+
+  static async count(options = {}) {
+    const pool = await connectDB()
+    const { is_active = true, category } = options
+
+    let query = 'SELECT COUNT(*) as count FROM skills'
+    const values = []
+    const conditions = []
+
+    if (is_active !== undefined) {
+      conditions.push('is_active = ?')
+      values.push(is_active)
+    }
+
+    if (category) {
+      conditions.push('category = ?')
+      values.push(category)
+    }
+
+    if (conditions.length > 0) {
+      query += ' WHERE ' + conditions.join(' AND ')
+    }
+
+    const [rows] = await pool.query(query, values)
+    return rows[0].count
   }
-  
-  return this.find(searchQuery)
-    .sort({ level: -1, order_index: 1 })
-    .limit(limit)
 }
-
-// Static method to get skills statistics
-skillSchema.statics.getStatistics = function() {
-  return this.aggregate([
-    { $match: { is_active: true } },
-    {
-      $group: {
-        _id: '$category',
-        count: { $sum: 1 },
-        averageLevel: { $avg: '$level' },
-        maxLevel: { $max: '$level' },
-        minLevel: { $min: '$level' }
-      }
-    },
-    { $sort: { count: -1 } }
-  ])
-}
-
-// Instance method to update skill level
-skillSchema.methods.updateLevel = function(newLevel) {
-  this.level = Math.max(0, Math.min(100, newLevel))
-  return this.save()
-}
-
-// Instance method to toggle featured status
-skillSchema.methods.toggleFeatured = function() {
-  this.is_featured = !this.is_featured
-  return this.save()
-}
-
-// Instance method to add tag
-skillSchema.methods.addTag = function(tag) {
-  const normalizedTag = tag.toLowerCase().trim()
-  if (!this.tags.includes(normalizedTag)) {
-    this.tags.push(normalizedTag)
-  }
-  return this.save()
-}
-
-// Instance method to remove tag
-skillSchema.methods.removeTag = function(tag) {
-  const normalizedTag = tag.toLowerCase().trim()
-  this.tags = this.tags.filter(t => t !== normalizedTag)
-  return this.save()
-}
-
-const Skill = mongoose.models.Skill || mongoose.model('Skill', skillSchema)
 
 export default Skill

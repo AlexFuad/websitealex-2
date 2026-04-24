@@ -6,10 +6,10 @@ import { generateToken, setAuthCookie } from '@/lib/jwt'
 export async function POST(request) {
   try {
     // Check if environment variables are set
-    if (!process.env.MONGODB_URI) {
+    if (!process.env.MYSQL_HOST) {
       return NextResponse.json({
         success: false,
-        message: 'Database not configured. Please set MONGODB_URI environment variable.'
+        message: 'Database not configured. Please set MYSQL_HOST environment variable.'
       }, { status: 500 })
     }
 
@@ -57,12 +57,7 @@ export async function POST(request) {
     }
 
     // Find user by username or email
-    const user = await User.findOne({
-      $or: [
-        { username: username },
-        { email: username.toLowerCase() }
-      ]
-    }).select('+password')
+    const user = await User.findByEmailOrUsername(username)
 
     if (!user) {
       return NextResponse.json({
@@ -88,7 +83,7 @@ export async function POST(request) {
     }
 
     // Verify password
-    const isPasswordValid = await user.comparePassword(password)
+    const isPasswordValid = await User.comparePassword(user.email, password)
 
     if (!isPasswordValid) {
       return NextResponse.json({
@@ -98,12 +93,11 @@ export async function POST(request) {
     }
 
     // Update last login
-    user.last_login = new Date()
-    await user.save()
+    await User.updateLastLogin(user.id)
 
     // Generate JWT token
     const tokenPayload = {
-      id: user._id,
+      id: user.id,
       username: user.username,
       email: user.email,
       role: user.role
@@ -117,7 +111,7 @@ export async function POST(request) {
       message: 'Login successful',
       data: {
         user: {
-          id: user._id,
+          id: user.id,
           username: user.username,
           email: user.email,
           role: user.role,

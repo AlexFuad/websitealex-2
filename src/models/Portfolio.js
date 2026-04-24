@@ -1,405 +1,391 @@
-import mongoose from 'mongoose'
+import connectDB from '@/lib/db'
 
-const portfolioSchema = new mongoose.Schema({
-  project_name: {
-    type: String,
-    required: [true, 'Project name is required'],
-    trim: true,
-    maxlength: [200, 'Project name cannot exceed 200 characters']
-  },
-  slug: {
-    type: String,
-    required: [true, 'Project slug is required'],
-    unique: true,
-    lowercase: true,
-    trim: true,
-    match: [/^[a-z0-9-]+$/, 'Slug can only contain lowercase letters, numbers, and hyphens']
-  },
-  description: {
-    type: String,
-    required: [true, 'Project description is required'],
-    maxlength: [1000, 'Description cannot exceed 1000 characters']
-  },
-  detailed_description: {
-    type: String,
-    maxlength: [5000, 'Detailed description cannot exceed 5000 characters']
-  },
-  image_url: {
-    type: String,
-    required: [true, 'Project image URL is required'],
-    validate: {
-      validator: function(v) {
-        return /^https?:\/\/.+\.(jpg|jpeg|png|gif|webp)$/i.test(v)
-      },
-      message: 'Image URL must be a valid URL ending with jpg, jpeg, png, gif, or webp'
-    }
-  },
-  additional_images: [{
-    type: String,
-    validate: {
-      validator: function(v) {
-        return /^https?:\/\/.+\.(jpg|jpeg|png|gif|webp)$/i.test(v)
-      },
-      message: 'Additional image URL must be a valid URL ending with jpg, jpeg, png, gif, or webp'
-    }
-  }],
-  demo_link: {
-    type: String,
-    validate: {
-      validator: function(v) {
-        return !v || /^https?:\/\/.+/.test(v)
-      },
-      message: 'Demo link must be a valid URL'
-    }
-  },
-  repo_link: {
-    type: String,
-    validate: {
-      validator: function(v) {
-        return !v || /^https?:\/\/.+/.test(v)
-      },
-      message: 'Repository link must be a valid URL'
-    }
-  },
-  tags: [{
-    type: String,
-    trim: true,
-    lowercase: true,
-    maxlength: [30, 'Tag cannot exceed 30 characters']
-  }],
-  category: {
-    type: String,
-    required: [true, 'Project category is required'],
-    enum: [
-      'web-development',
-      'mobile-development',
-      'full-stack',
-      'ui-ux-design',
-      'backend',
-      'frontend',
-      'other'
-    ],
-    default: 'web-development'
-  },
-  technologies: [{
-    name: {
-      type: String,
-      required: true,
-      trim: true,
-      maxlength: [50, 'Technology name cannot exceed 50 characters']
-    },
-    level: {
-      type: String,
-      enum: ['beginner', 'intermediate', 'advanced', 'expert'],
-      default: 'intermediate'
-    }
-  }],
-  client: {
-    name: {
-      type: String,
-      maxlength: [100, 'Client name cannot exceed 100 characters']
-    },
-    link: {
-      type: String,
-      validate: {
-        validator: function(v) {
-          return !v || /^https?:\/\/.+/.test(v)
-        },
-        message: 'Client link must be a valid URL'
-      }
-    }
-  },
-  project_type: {
-    type: String,
-    enum: ['personal', 'freelance', 'commercial', 'open-source', 'educational'],
-    default: 'personal'
-  },
-  status: {
-    type: String,
-    enum: ['planning', 'in-progress', 'completed', 'on-hold', 'archived'],
-    default: 'completed'
-  },
-  featured: {
-    type: Boolean,
-    default: false
-  },
-  is_active: {
-    type: Boolean,
-    default: true
-  },
-  order_index: {
-    type: Number,
-    default: 0,
-    min: [0, 'Order index cannot be negative']
-  },
-  start_date: {
-    type: Date,
-    default: null
-  },
-  end_date: {
-    type: Date,
-    default: null
-  },
-  duration_months: {
-    type: Number,
-    min: [0, 'Duration cannot be negative'],
-    max: [120, 'Duration cannot exceed 120 months']
-  },
-  team_size: {
-    type: Number,
-    min: [1, 'Team size must be at least 1'],
-    max: [50, 'Team size cannot exceed 50']
-  },
-  role: {
-    type: String,
-    maxlength: [100, 'Role cannot exceed 100 characters']
-  },
-  achievements: [{
-    type: String,
-    maxlength: [200, 'Achievement cannot exceed 200 characters']
-  }],
-  challenges: [{
-    type: String,
-    maxlength: [200, 'Challenge cannot exceed 200 characters']
-  }],
-  seo_meta: {
-    title: {
-      type: String,
-      maxlength: [60, 'SEO title cannot exceed 60 characters']
-    },
-    description: {
-      type: String,
-      maxlength: [160, 'SEO description cannot exceed 160 characters']
-    },
-    keywords: [{
-      type: String,
-      maxlength: [50, 'SEO keyword cannot exceed 50 characters']
-    }]
-  },
-  created_at: {
-    type: Date,
-    default: Date.now
-  },
-  updated_at: {
-    type: Date,
-    default: Date.now
+class Portfolio {
+  static async createTable() {
+    const pool = await connectDB()
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS portfolios (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        project_name VARCHAR(200) NOT NULL,
+        slug VARCHAR(255) NOT NULL UNIQUE,
+        description VARCHAR(1000) NOT NULL,
+        detailed_description TEXT DEFAULT NULL,
+        image_url VARCHAR(500) NOT NULL,
+        additional_images JSON DEFAULT NULL,
+        demo_link VARCHAR(500) DEFAULT NULL,
+        repo_link VARCHAR(500) DEFAULT NULL,
+        tags JSON DEFAULT NULL,
+        category ENUM('web-development', 'mobile-development', 'full-stack', 'ui-ux-design', 'backend', 'frontend', 'other') DEFAULT 'web-development',
+        technologies JSON DEFAULT NULL,
+        client_name VARCHAR(100) DEFAULT NULL,
+        client_link VARCHAR(500) DEFAULT NULL,
+        project_type ENUM('personal', 'freelance', 'commercial', 'open-source', 'educational') DEFAULT 'personal',
+        status ENUM('planning', 'in-progress', 'completed', 'on-hold', 'archived') DEFAULT 'completed',
+        featured BOOLEAN DEFAULT FALSE,
+        is_active BOOLEAN DEFAULT TRUE,
+        order_index INT DEFAULT 0,
+        start_date DATETIME DEFAULT NULL,
+        end_date DATETIME DEFAULT NULL,
+        duration_months INT DEFAULT NULL,
+        team_size INT DEFAULT NULL,
+        role VARCHAR(100) DEFAULT NULL,
+        achievements JSON DEFAULT NULL,
+        challenges JSON DEFAULT NULL,
+        seo_title VARCHAR(60) DEFAULT NULL,
+        seo_description VARCHAR(160) DEFAULT NULL,
+        seo_keywords JSON DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_slug (slug),
+        INDEX idx_category_active (category, is_active),
+        INDEX idx_featured_order (featured, order_index),
+        INDEX idx_status_active (status, is_active),
+        INDEX idx_created_at (created_at),
+        INDEX idx_order_index (order_index),
+        FULLTEXT INDEX idx_search (project_name, description)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `)
   }
-}, {
-  timestamps: true,
-  toJSON: { virtuals: true },
-  toObject: { virtuals: true }
-})
 
-// Indexes for better performance
-portfolioSchema.index({ slug: 1 })
-portfolioSchema.index({ project_name: 'text', description: 'text' })
-portfolioSchema.index({ category: 1, is_active: 1 })
-portfolioSchema.index({ featured: 1, order_index: 1 })
-portfolioSchema.index({ status: 1, is_active: 1 })
-portfolioSchema.index({ tags: 1 })
-portfolioSchema.index({ technologies: 1 })
-portfolioSchema.index({ created_at: -1 })
-portfolioSchema.index({ order_index: 1 })
+  static async create(portfolioData) {
+    const pool = await connectDB()
+    const {
+      project_name,
+      slug,
+      description,
+      detailed_description = null,
+      image_url,
+      additional_images = [],
+      demo_link = null,
+      repo_link = null,
+      tags = [],
+      category = 'web-development',
+      technologies = [],
+      client_name = null,
+      client_link = null,
+      project_type = 'personal',
+      status = 'completed',
+      featured = false,
+      is_active = true,
+      order_index = 0,
+      start_date = null,
+      end_date = null,
+      duration_months = null,
+      team_size = null,
+      role = null,
+      achievements = [],
+      challenges = [],
+      seo_title = null,
+      seo_description = null,
+      seo_keywords = []
+    } = portfolioData
 
-// Pre-save middleware to generate slug from project name if not provided
-portfolioSchema.pre('save', function(next) {
-  if (this.isModified('project_name') && !this.slug) {
-    this.slug = this.project_name
+    // Auto-generate slug if not provided
+    const finalSlug = slug || project_name
       .toLowerCase()
       .replace(/[^a-z0-9\s-]/g, '')
       .replace(/\s+/g, '-')
       .replace(/-+/g, '-')
       .trim('-')
+
+    // Auto-generate SEO title if not provided
+    const finalSeoTitle = seo_title || project_name
+
+    // Auto-generate SEO description if not provided
+    const finalSeoDescription = seo_description || (description.length > 160 ? description.substring(0, 157) + '...' : description)
+
+    const [result] = await pool.query(
+      `INSERT INTO portfolios (project_name, slug, description, detailed_description, image_url, additional_images, demo_link, repo_link, tags, category, technologies, client_name, client_link, project_type, status, featured, is_active, order_index, start_date, end_date, duration_months, team_size, role, achievements, challenges, seo_title, seo_description, seo_keywords) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        project_name,
+        finalSlug,
+        description,
+        detailed_description,
+        image_url,
+        JSON.stringify(additional_images),
+        demo_link,
+        repo_link,
+        JSON.stringify(tags),
+        category,
+        JSON.stringify(technologies),
+        client_name,
+        client_link,
+        project_type,
+        status,
+        featured,
+        is_active,
+        order_index,
+        start_date,
+        end_date,
+        duration_months,
+        team_size,
+        role,
+        JSON.stringify(achievements),
+        JSON.stringify(challenges),
+        finalSeoTitle,
+        finalSeoDescription,
+        JSON.stringify(seo_keywords)
+      ]
+    )
+
+    return this.findById(result.insertId)
   }
-  
-  // Auto-generate SEO title if not provided
-  if (this.isModified('project_name') && !this.seo_meta?.title) {
-    this.seo_meta = this.seo_meta || {}
-    this.seo_meta.title = this.project_name
+
+  static async findById(id) {
+    const pool = await connectDB()
+    const [rows] = await pool.query(
+      'SELECT * FROM portfolios WHERE id = ?',
+      [id]
+    )
+    const portfolio = rows[0] || null
+    if (portfolio) {
+      portfolio.additional_images = JSON.parse(portfolio.additional_images || '[]')
+      portfolio.tags = JSON.parse(portfolio.tags || '[]')
+      portfolio.technologies = JSON.parse(portfolio.technologies || '[]')
+      portfolio.achievements = JSON.parse(portfolio.achievements || '[]')
+      portfolio.challenges = JSON.parse(portfolio.challenges || '[]')
+      portfolio.seo_keywords = JSON.parse(portfolio.seo_keywords || '[]')
+    }
+    return portfolio
   }
-  
-  // Auto-generate SEO description from description if not provided
-  if (this.isModified('description') && !this.seo_meta?.description) {
-    this.seo_meta = this.seo_meta || {}
-    this.seo_meta.description = this.description.length > 160 
-      ? this.description.substring(0, 157) + '...'
-      : this.description
+
+  static async findBySlug(slug) {
+    const pool = await connectDB()
+    const [rows] = await pool.query(
+      'SELECT * FROM portfolios WHERE slug = ?',
+      [slug]
+    )
+    const portfolio = rows[0] || null
+    if (portfolio) {
+      portfolio.additional_images = JSON.parse(portfolio.additional_images || '[]')
+      portfolio.tags = JSON.parse(portfolio.tags || '[]')
+      portfolio.technologies = JSON.parse(portfolio.technologies || '[]')
+      portfolio.achievements = JSON.parse(portfolio.achievements || '[]')
+      portfolio.challenges = JSON.parse(portfolio.challenges || '[]')
+      portfolio.seo_keywords = JSON.parse(portfolio.seo_keywords || '[]')
+    }
+    return portfolio
   }
-  
-  next()
-})
 
-// Pre-update middleware to update updated_at field
-portfolioSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate'], function(next) {
-  this.set({ updated_at: new Date() })
-  next()
-})
+  static async findActive(options = {}) {
+    const pool = await connectDB()
+    const { limit = 20, offset = 0 } = options
 
-// Virtual for project URL
-portfolioSchema.virtual('url').get(function() {
-  return `/portfolio/${this.slug}`
-})
-
-// Virtual for formatted date range
-portfolioSchema.virtual('formattedDateRange').get(function() {
-  if (!this.start_date) return 'No date specified'
-  
-  const options = { year: 'numeric', month: 'short', day: 'numeric' }
-  const start = this.start_date.toLocaleDateString('en-US', options)
-  
-  if (!this.end_date) {
-    return `${start} - Present`
+    const [rows] = await pool.query(
+      'SELECT * FROM portfolios WHERE is_active = TRUE ORDER BY order_index ASC, created_at DESC LIMIT ? OFFSET ?',
+      [limit, offset]
+    )
+    return rows.map(portfolio => ({
+      ...portfolio,
+      additional_images: JSON.parse(portfolio.additional_images || '[]'),
+      tags: JSON.parse(portfolio.tags || '[]'),
+      technologies: JSON.parse(portfolio.technologies || '[]'),
+      achievements: JSON.parse(portfolio.achievements || '[]'),
+      challenges: JSON.parse(portfolio.challenges || '[]'),
+      seo_keywords: JSON.parse(portfolio.seo_keywords || '[]')
+    }))
   }
-  
-  const end = this.end_date.toLocaleDateString('en-US', options)
-  return `${start} - ${end}`
-})
 
-// Virtual for project duration in months
-portfolioSchema.virtual('projectDuration').get(function() {
-  if (this.duration_months) return this.duration_months
-  
-  if (!this.start_date) return null
-  
-  const end = this.end_date || new Date()
-  const months = Math.floor((end - this.start_date) / (1000 * 60 * 60 * 24 * 30))
-  return Math.max(1, months)
-})
-
-// Virtual for technology names array
-portfolioSchema.virtual('technologyNames').get(function() {
-  return this.technologies.map(tech => tech.name)
-})
-
-// Virtual for has demo link
-portfolioSchema.virtual('hasDemo').get(function() {
-  return !!this.demo_link
-})
-
-// Virtual for has repository link
-portfolioSchema.virtual('hasRepo').get(function() {
-  return !!this.repo_link
-})
-
-// Static method to find active projects
-portfolioSchema.statics.findActive = function(filter = {}) {
-  return this.find({ ...filter, is_active: true })
-    .sort({ order_index: 1, created_at: -1 })
-}
-
-// Static method to find featured projects
-portfolioSchema.statics.findFeatured = function(limit = 6) {
-  return this.find({ featured: true, is_active: true, status: 'completed' })
-    .sort({ order_index: 1, created_at: -1 })
-    .limit(limit)
-}
-
-// Static method to find projects by category
-portfolioSchema.statics.findByCategory = function(category, options = {}) {
-  const { limit = 20, status = 'completed' } = options
-  return this.find({ category, status, is_active: true })
-    .sort({ order_index: 1, created_at: -1 })
-    .limit(limit)
-}
-
-// Static method to search projects
-portfolioSchema.statics.searchProjects = function(query, options = {}) {
-  const { limit = 20, category, tags } = options
-  
-  let searchQuery = {
-    is_active: true,
-    $text: { $search: query }
+  static async findFeatured(limit = 6) {
+    const pool = await connectDB()
+    const [rows] = await pool.query(
+      'SELECT * FROM portfolios WHERE featured = TRUE AND is_active = TRUE AND status = "completed" ORDER BY order_index ASC, created_at DESC LIMIT ?',
+      [limit]
+    )
+    return rows.map(portfolio => ({
+      ...portfolio,
+      additional_images: JSON.parse(portfolio.additional_images || '[]'),
+      tags: JSON.parse(portfolio.tags || '[]'),
+      technologies: JSON.parse(portfolio.technologies || '[]'),
+      achievements: JSON.parse(portfolio.achievements || '[]'),
+      challenges: JSON.parse(portfolio.challenges || '[]'),
+      seo_keywords: JSON.parse(portfolio.seo_keywords || '[]')
+    }))
   }
-  
-  if (category) {
-    searchQuery.category = category
+
+  static async findByCategory(category, options = {}) {
+    const pool = await connectDB()
+    const { limit = 20, status = 'completed' } = options
+
+    const [rows] = await pool.query(
+      'SELECT * FROM portfolios WHERE category = ? AND status = ? AND is_active = TRUE ORDER BY order_index ASC, created_at DESC LIMIT ?',
+      [category, status, limit]
+    )
+    return rows.map(portfolio => ({
+      ...portfolio,
+      additional_images: JSON.parse(portfolio.additional_images || '[]'),
+      tags: JSON.parse(portfolio.tags || '[]'),
+      technologies: JSON.parse(portfolio.technologies || '[]'),
+      achievements: JSON.parse(portfolio.achievements || '[]'),
+      challenges: JSON.parse(portfolio.challenges || '[]'),
+      seo_keywords: JSON.parse(portfolio.seo_keywords || '[]')
+    }))
   }
-  
-  if (tags && tags.length > 0) {
-    searchQuery.tags = { $in: tags }
+
+  static async searchProjects(query, options = {}) {
+    const pool = await connectDB()
+    const { limit = 20, category, tags } = options
+
+    let searchQuery = `
+      SELECT *, MATCH(project_name, description) AGAINST(? IN NATURAL LANGUAGE MODE) as relevance
+      FROM portfolios 
+      WHERE is_active = TRUE AND MATCH(project_name, description) AGAINST(? IN NATURAL LANGUAGE MODE)
+    `
+    const values = [query, query]
+
+    if (category) {
+      searchQuery += ' AND category = ?'
+      values.push(category)
+    }
+
+    if (tags && tags.length > 0) {
+      searchQuery += ' AND JSON_CONTAINS(tags, ?)'
+      values.push(JSON.stringify(tags))
+    }
+
+    searchQuery += ' ORDER BY relevance DESC, order_index ASC LIMIT ?'
+    values.push(limit)
+
+    const [rows] = await pool.query(searchQuery, values)
+    return rows.map(portfolio => ({
+      ...portfolio,
+      additional_images: JSON.parse(portfolio.additional_images || '[]'),
+      tags: JSON.parse(portfolio.tags || '[]'),
+      technologies: JSON.parse(portfolio.technologies || '[]'),
+      achievements: JSON.parse(portfolio.achievements || '[]'),
+      challenges: JSON.parse(portfolio.challenges || '[]'),
+      seo_keywords: JSON.parse(portfolio.seo_keywords || '[]')
+    }))
   }
-  
-  return this.find(searchQuery)
-    .sort({ score: { $meta: 'textScore' }, order_index: 1 })
-    .limit(limit)
-}
 
-// Static method to get projects by technology
-portfolioSchema.statics.findByTechnology = function(technology, options = {}) {
-  const { limit = 20 } = options
-  return this.find({ 
-    'technologies.name': { $regex: technology, $options: 'i' },
-    is_active: true 
-  })
-    .sort({ order_index: 1, created_at: -1 })
-    .limit(limit)
-}
+  static async findByTechnology(technology, options = {}) {
+    const pool = await connectDB()
+    const { limit = 20 } = options
 
-// Static method to get project statistics
-portfolioSchema.statics.getStatistics = function() {
-  return this.aggregate([
-    { $match: { is_active: true } },
-    {
-      $group: {
-        _id: '$category',
-        count: { $sum: 1 },
-        featuredCount: { $sum: { $cond: ['$featured', 1, 0] } },
-        completedCount: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] } }
-      }
-    },
-    { $sort: { count: -1 } }
-  ])
-}
-
-// Instance method to toggle featured status
-portfolioSchema.methods.toggleFeatured = function() {
-  this.featured = !this.featured
-  return this.save()
-}
-
-// Instance method to add technology
-portfolioSchema.methods.addTechnology = function(name, level = 'intermediate') {
-  const existingTech = this.technologies.find(tech => 
-    tech.name.toLowerCase() === name.toLowerCase()
-  )
-  
-  if (!existingTech) {
-    this.technologies.push({ name, level })
+    const [rows] = await pool.query(
+      `SELECT * FROM portfolios 
+       WHERE is_active = TRUE AND JSON_CONTAINS(technologies, JSON_OBJECT('name', ?))
+       ORDER BY order_index ASC, created_at DESC 
+       LIMIT ?`,
+      [technology, limit]
+    )
+    return rows.map(portfolio => ({
+      ...portfolio,
+      additional_images: JSON.parse(portfolio.additional_images || '[]'),
+      tags: JSON.parse(portfolio.tags || '[]'),
+      technologies: JSON.parse(portfolio.technologies || '[]'),
+      achievements: JSON.parse(portfolio.achievements || '[]'),
+      challenges: JSON.parse(portfolio.challenges || '[]'),
+      seo_keywords: JSON.parse(portfolio.seo_keywords || '[]')
+    }))
   }
-  
-  return this.save()
-}
 
-// Instance method to remove technology
-portfolioSchema.methods.removeTechnology = function(name) {
-  this.technologies = this.technologies.filter(tech => 
-    tech.name.toLowerCase() !== name.toLowerCase()
-  )
-  return this.save()
-}
-
-// Instance method to add tag
-portfolioSchema.methods.addTag = function(tag) {
-  const normalizedTag = tag.toLowerCase().trim()
-  if (!this.tags.includes(normalizedTag)) {
-    this.tags.push(normalizedTag)
+  static async getStatistics() {
+    const pool = await connectDB()
+    const [rows] = await pool.query(
+      `SELECT category, COUNT(*) as count, 
+       SUM(CASE WHEN featured = TRUE THEN 1 ELSE 0 END) as featuredCount,
+       SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completedCount
+       FROM portfolios 
+       WHERE is_active = TRUE 
+       GROUP BY category 
+       ORDER BY count DESC`
+    )
+    return rows
   }
-  return this.save()
-}
 
-// Instance method to remove tag
-portfolioSchema.methods.removeTag = function(tag) {
-  const normalizedTag = tag.toLowerCase().trim()
-  this.tags = this.tags.filter(t => t !== normalizedTag)
-  return this.save()
-}
+  static async update(id, updateData) {
+    const pool = await connectDB()
+    const { additional_images, tags, technologies, achievements, challenges, seo_keywords, ...data } = updateData
 
-// Instance method to update order
-portfolioSchema.methods.updateOrder = function(newOrder) {
-  this.order_index = Math.max(0, newOrder)
-  return this.save()
-}
+    let query = 'UPDATE portfolios SET '
+    const values = []
+    const updates = []
 
-const Portfolio = mongoose.models.Portfolio || mongoose.model('Portfolio', portfolioSchema)
+    for (const [key, value] of Object.entries(data)) {
+      updates.push(`${key} = ?`)
+      values.push(value)
+    }
+
+    if (additional_images) {
+      updates.push('additional_images = ?')
+      values.push(JSON.stringify(additional_images))
+    }
+
+    if (tags) {
+      updates.push('tags = ?')
+      values.push(JSON.stringify(tags))
+    }
+
+    if (technologies) {
+      updates.push('technologies = ?')
+      values.push(JSON.stringify(technologies))
+    }
+
+    if (achievements) {
+      updates.push('achievements = ?')
+      values.push(JSON.stringify(achievements))
+    }
+
+    if (challenges) {
+      updates.push('challenges = ?')
+      values.push(JSON.stringify(challenges))
+    }
+
+    if (seo_keywords) {
+      updates.push('seo_keywords = ?')
+      values.push(JSON.stringify(seo_keywords))
+    }
+
+    query += updates.join(', ') + ' WHERE id = ?'
+    values.push(id)
+
+    await pool.query(query, values)
+    return this.findById(id)
+  }
+
+  static async delete(id) {
+    const pool = await connectDB()
+    await pool.query('DELETE FROM portfolios WHERE id = ?', [id])
+  }
+
+  static async toggleFeatured(id) {
+    const pool = await connectDB()
+    await pool.query('UPDATE portfolios SET featured = NOT featured WHERE id = ?', [id])
+    return this.findById(id)
+  }
+
+  static async count(options = {}) {
+    const pool = await connectDB()
+    const { status, category, is_active } = options
+
+    let query = 'SELECT COUNT(*) as count FROM portfolios'
+    const values = []
+    const conditions = []
+
+    if (status) {
+      conditions.push('status = ?')
+      values.push(status)
+    }
+
+    if (category) {
+      conditions.push('category = ?')
+      values.push(category)
+    }
+
+    if (is_active !== undefined) {
+      conditions.push('is_active = ?')
+      values.push(is_active)
+    }
+
+    if (conditions.length > 0) {
+      query += ' WHERE ' + conditions.join(' AND ')
+    }
+
+    const [rows] = await pool.query(query, values)
+    return rows[0].count
+  }
+}
 
 export default Portfolio
